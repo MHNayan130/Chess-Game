@@ -448,6 +448,10 @@ const pen = canvas.getContext("2d")!;
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let screenId = "";
 let since = 0;
+// white, red, orange, yellow, green, cyan, blue, purple, pink
+const COLORS = ["#ffffff", "#ff3b3b", "#ff8c1a", "#ffe033", "#2ee66b", "#22d3ee", "#3b82ff", "#a855f7", "#ff4fa3"];
+let colorIndex = 0;
+let waveOut = false;
 function drawWave(time: number): void {
   requestAnimationFrame(drawWave);
   const screen = document.querySelector<HTMLElement>("#home:not([hidden]), #online:not([hidden]), #time:not([hidden]), #draw:not([hidden])");
@@ -457,10 +461,13 @@ function drawWave(time: number): void {
   const w = innerWidth, h = innerHeight;
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   pen.clearRect(0, 0, w, h);
-  pen.fillStyle = "#fff";
   const boxes = Array.from(screen.querySelectorAll("button")).map(b => b.getBoundingClientRect()).filter(b => b.width);
   const phase = calm ? 0.25 : (1 - Math.cos(((time - since) / 5000) * Math.PI)) / 2;
   const radius = phase * (Math.hypot(w, h) / 2 + 80);
+  // Switch color while the wave is off the screen, so it comes back in the new one.
+  if (phase > 0.99 && !waveOut) { colorIndex = (colorIndex + 1) % COLORS.length; waveOut = true; }
+  if (phase < 0.5) waveOut = false;
+  pen.fillStyle = COLORS[colorIndex];
   for (let x = 6; x < w; x += 12) {
     for (let y = 6; y < h; y += 12) {
       // Distance to the nearest button, and the direction away from it.
