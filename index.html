@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chess</title>
+</head>
+<body>
+  <canvas class="wave" aria-hidden="true"></canvas>
+  <section id="home">
+    <div class="fx" aria-hidden="true"></div>
+    <h1>Chess</h1>
+    <button data-go="online">Play Online</button>
+    <button id="offline">Play Offline</button>
+    <button data-go="history">History</button>
+    <button data-go="exit">Exit</button>
+  </section>
+  <section id="online" hidden>
+    <h2>Play online</h2>
+    <button id="computer">Play with Computer</button>
+    <button id="friend">Play with Friends</button>
+    <div id="invite" hidden>
+      <input id="link" readonly aria-label="Invite link">
+      <button id="copy">Copy Link</button>
+    </div>
+    <p id="netmsg" aria-live="polite"></p>
+    <button data-go="home">Back</button>
+  </section>
+  <section id="time" hidden>
+    <h2>How long do you want to play?</h2>
+    <button data-min="5">5 Min</button><button data-min="10">10 Min</button>
+    <button data-min="20">20 Min</button><button data-min="30">30 Min</button>
+    <button data-min="0">Unlimited</button>
+    <button data-go="online">Back</button>
+  </section>
+  <section id="game" hidden>
+    <button class="home" data-go="home">Home</button>
+    <p id="status" aria-live="polite"></p>
+    <div id="table">
+      <aside id="left"></aside>
+      <div id="board"></div>
+      <aside id="right"></aside>
+    </div>
+    <div hidden>
+      <div class="clock" id="clockW"></div><div class="clock" id="clockB"></div>
+      <div class="lost" id="lostW" aria-label="Defeated white pieces"></div>
+      <div class="lost" id="lostB" aria-label="Defeated black pieces"></div>
+      <div id="ctrlW"><button class="forfeit" data-side="w">Forfeit Match</button></div>
+      <div id="ctrlB"><button class="forfeit" data-side="b">Forfeit Match</button></div>
+    </div>
+  </section>
+  <section id="draw" hidden>
+    <h2 class="big">Draw</h2>
+    <p id="why"></p>
+    <button data-go="home">Return Home</button>
+  </section>
+  <section id="history" hidden>
+    <h2>History</h2>
+    <dl id="stats"></dl>
+    <button id="clear">Clear History</button>
+    <button data-go="home">Back</button>
+  </section>
+  <section id="exit" hidden>
+    <h2>Are you sure you want to exit the game?</h2>
+    <div><button id="yes">Yes</button><button data-go="home">No</button></div>
+  </section>
+  <section id="bye" hidden><h2>You have left the game.</h2><p>You can close this tab now.</p></section>
+  <div id="overlay" hidden>
+    <video id="video" playsinline></video>
+    <button id="skip">Skip Video</button>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
