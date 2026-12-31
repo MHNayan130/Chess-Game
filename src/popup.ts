@@ -76,4 +76,3 @@ export function showPopup(text: string, slashes: number, buttons: [string, () =>
     row.append(b);
   }
 }
-
