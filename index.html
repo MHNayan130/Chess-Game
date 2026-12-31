@@ -36,6 +36,14 @@
   <section id="game" hidden>
     <button class="home" data-go="home">Home</button>
     <p id="status" aria-live="polite"></p>
+    <div id="social" hidden>
+      <button id="chatBtn" aria-label="Text chat">💬</button>
+      <button id="micBtn" aria-label="Microphone">🎤</button>
+      <button id="talk" hidden>Hold to Talk</button>
+      <div id="micMenu" class="panel" hidden><button data-mic="mute">Mute</button><button data-mic="push">Push to Talk</button><button data-mic="auto">Automatic</button></div>
+      <div id="chat" class="panel" hidden><div id="log" aria-live="polite"></div><input id="msg" maxlength="200" placeholder="Type and press Enter"></div>
+    </div>
+    <div id="promo" hidden></div>
     <div id="table">
       <aside id="left"></aside>
       <div id="board"></div>
@@ -65,10 +73,7 @@
     <div><button id="yes">Yes</button><button data-go="home">No</button></div>
   </section>
   <section id="bye" hidden><h2>You have left the game.</h2><p>You can close this tab now.</p></section>
-  <div id="overlay" hidden>
-    <video id="video" playsinline></video>
-    <button id="skip">Skip Video</button>
-  </div>
+  <div id="popup" hidden></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

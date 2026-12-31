@@ -1,25 +1,14 @@
 import { Chess, type Move, type Square } from "chess.js";
 import Peer, { type DataConnection } from "peerjs";
 import { bestMove } from "./ai";
+import { showPopup, closePopup, isOpen } from "./popup";
+import { showSocial, stopSocial, listenForVoice, addChat } from "./social";
 import "./style.css";
 
-// Put your clips in public/videos/ using these names.
-const VIDEOS: Record<string, string> = {
-  p: "pawn-dies.mp4",
-  n: "knight-dies.mp4",
-  b: "bishop-dies.mp4",
-  r: "rook-dies.mp4",
-  q: "queen-dies.mp4",
-  castle: "castle.mp4",
-  promotion: "promotion.mp4",
-  checkmate: "checkmate.mp4",
-};
 const GLYPHS: Record<string, string> = { p: "♟", n: "♞", b: "♝", r: "♜", q: "♛", k: "♚" };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const board = $("board");
-const overlay = $("overlay");
-const video = $<HTMLVideoElement>("video");
 
 const game = new Chess();
 let selected: Square | null = null;
@@ -35,9 +24,11 @@ let limit = 0; // milliseconds per player, 0 = unlimited
 let spent = { w: 0, b: 0 };
 let last = Date.now();
 let ended = ""; // set when a game is stopped by time or forfeit
-let drawPending = false;
+let pages = { w: 0, b: 0 }; // slash pages shown to each side this game
+let announced = new Set<string>();
 
 function render(): void {
+  $("promo").hidden = true;
   const targets = selected ? game.moves({ square: selected, verbose: true }).map(m => m.to) : [];
   board.innerHTML = "";
   const flip = myColor === "b";
@@ -70,7 +61,7 @@ function render(): void {
   $("status").textContent = ended ? ended : game.isCheckmate()
     ? `Checkmate. ${side === "White" ? "Black" : "White"} wins.`
     : isOver() ? "Draw." : `${side} to move${game.isCheck() ? " (check)" : ""}`
-      + (loneMoves() >= 0 ? `. ${30 - loneMoves()} moves left to checkmate` : "");
+      + (loneMoves() >= 0 ? `. ${20 - loneMoves()} moves left to checkmate` : "");
 }
 
 const find = (sq: string) => board.querySelector<HTMLElement>(`[data-square="${sq}"]`)!;
@@ -86,31 +77,33 @@ function slide(from: string, to: string): Promise<unknown> {
   ).finished;
 }
 
-function eventFor(move: Move): string | undefined {
-  if (game.isCheckmate()) return "checkmate";
-  if (move.captured) return move.captured;
-  if (move.promotion) return "promotion";
-  if (move.flags.includes("k") || move.flags.includes("q")) return "castle";
-  return undefined;
+const NAMES: Record<string, string> = { p: "All pawns are", n: "Both knights are", b: "Both bishops are", r: "Both rooks are", q: "Queen is" };
+const side = (c: "w" | "b") => (c === "w" ? "White" : "Black");
+
+// Shows a slash page when the last piece of a kind is captured.
+function announceLost(move: Move): void {
+  const type = move.captured;
+  if (!type) return;
+  const owner = move.color === "w" ? "b" : "w";
+  if (mode !== "offline" && owner !== myColor) return;
+  if (announced.has(owner + type) || game.board().flat().some(p => p?.color === owner && p.type === type)) return;
+  announced.add(owner + type);
+  // "All your pawns are", "Both your knights are", "Your queen is"
+  const text = mode === "offline" ? `${side(owner)}: ${NAMES[type]} defeated`
+    : type === "q" ? "Your queen is defeated" : `${NAMES[type].replace(/^(All|Both) /, "$1 your ")} defeated`;
+  showPopup(text, Math.min(++pages[owner], 4), [["Continue", () => {}]]);
 }
 
-function closeVideo(): void {
-  video.pause();
-  overlay.hidden = true;
-  if (drawPending) showDraw();
+// Final page for checkmate or forfeit.
+function announceEnd(winner: "w" | "b", checkmate: boolean): void {
+  const result = mode === "offline" ? `${side(winner)} Won` : winner === myColor ? "You Won" : "You Lost";
+  showPopup(`${checkmate ? "Checkmate! " : ""}${result}`, 0, [...(mode === "friend" ? [["Play Again", playAgain] as [string, () => void]] : []), ["Return Home", () => { leave(); show("home"); }]]);
 }
 
-function playVideo(file: string): void {
-  overlay.hidden = false;
-  video.src = `videos/${file}`;
-  video.play().catch(closeVideo); // missing or blocked video: carry on
-}
-
-async function perform(from: string, to: string): Promise<void> {
+async function perform(from: string, to: string, promotion = "q"): Promise<void> {
   const current = round;
   tick(); // add the thinking time to the player who is moving
-  // Pawns promote to a queen automatically.
-  const move = game.move({ from, to, promotion: "q" });
+  const move = game.move({ from, to, promotion });
   busy = true;
   selected = null;
   render();
@@ -123,14 +116,14 @@ async function perform(from: string, to: string): Promise<void> {
   if (current !== round) return;
   busy = false;
 
-  const event = eventFor(move);
-  if (event) playVideo(VIDEOS[event]);
+  if (!isOver()) announceLost(move);
 
   if (isOver()) {
     const winner = game.isCheckmate() ? move.color : null;
     save(!winner ? "draw" : mode === "offline" ? "offline" : winner === myColor ? "win" : "lose");
     render();
-    if (!winner) announceDraw(loneMoves() >= 30 ? "No checkmate within 30 moves." : "");
+    if (winner) announceEnd(winner, true);
+    if (!winner) announceDraw(loneMoves() >= 20 ? "No checkmate within 20 moves." : "");
   } else if (mode === "computer" && game.turn() !== myColor) {
     busy = true;
     setTimeout(() => {
@@ -151,9 +144,36 @@ function click(square: Square): void {
     render();
     return;
   }
+  if (legal.promotion) choosePiece(legal.from, legal.to);
+  else commit(legal.from, legal.to);
+}
+
+// Sends the move to a friend (if any) and plays it.
+function commit(from: string, to: string, promotion = "q"): void {
   tick();
-  conn?.send({ from: legal.from, to: legal.to, spent: spent[game.turn()] });
-  void perform(legal.from, legal.to);
+  if (isOver()) return; // time ran out while choosing
+  conn?.send({ from, to, promotion, spent: spent[game.turn()] });
+  void perform(from, to, promotion);
+}
+
+// Shows only the pieces; clicking outside them cancels the move.
+function choosePiece(from: string, to: string): void {
+  const box = $("promo");
+  const color = game.turn();
+  const current = round;
+  box.replaceChildren(...["q", "r", "b", "n"].map(type => {
+    const button = document.createElement("button");
+    button.setAttribute("aria-label", { q: "Queen", r: "Rook", b: "Bishop", n: "Knight" }[type]!);
+    button.innerHTML = `<span class="piece ${color}">${GLYPHS[type]}\uFE0E</span>`;
+    button.onclick = e => {
+      e.stopPropagation();
+      box.hidden = true;
+      if (current === round && !isOver() && (mode !== "friend" || conn?.open)) commit(from, to, type);
+    };
+    return button;
+  }));
+  box.onclick = () => { box.hidden = true; selected = null; render(); };
+  box.hidden = false;
 }
 
 // Screens
@@ -163,50 +183,55 @@ function show(id: string): void {
 
 function newGame(next: Mode, color: "w" | "b" = "w"): void {
   round++;
-  drawPending = false;
   mode = next;
   myColor = color;
   busy = false;
   selected = null;
   game.reset();
-  closeVideo();
+  closePopup();
+  pages = { w: 0, b: 0 };
+  announced = new Set();
   spent = { w: 0, b: 0 };
   last = Date.now();
   ended = "";
-  drawPending = false;
   layout();
   showClocks();
   show("game");
+  showSocial(next === "friend", peer, conn);
   render();
 }
 
 function leave(): void {
+  stopSocial();
   round++;
-  drawPending = false;
   peer?.destroy();
   peer = conn = null;
   $("invite").hidden = true;
   $("netmsg").textContent = "";
-  closeVideo();
+  closePopup();
 }
 
 // Friend games: a direct browser-to-browser connection (PeerJS)
 function connect(c: DataConnection, color: "w" | "b"): void {
   conn = c;
+  listenForVoice(peer!, c.peer);
   if (color === "w") c.on("open", () => { c.send({ limit }); newGame("friend", "w"); });
   c.on("data", data => {
-    const msg = data as { from: string; to: string; spent: number; limit?: number; timeout?: boolean; forfeit?: boolean };
+    const msg = data as { from: string; to: string; spent: number; promotion?: string; limit?: number; timeout?: boolean; forfeit?: boolean; chat?: string; again?: boolean };
+    if (msg.chat !== undefined) { addChat("Friend", msg.chat); return; }
+    if (msg.again) { if (isOver()) newGame("friend", color); return; }
     if (msg.limit !== undefined && color === "b") { limit = msg.limit; newGame("friend", "b"); return; }
     if (msg.timeout) { endOnTime(); return; }
     if (msg.forfeit) { forfeit(myColor === "w" ? "b" : "w"); return; }
-    const { from, to } = msg;
+    const { from, to, promotion } = msg;
     if (ended || game.turn() === myColor) return;
     spent[game.turn()] = msg.spent;
     last = Date.now();
-    try { void perform(from, to); } catch { /* ignore illegal moves */ }
+    try { void perform(from, to, promotion); } catch { /* ignore illegal moves */ }
   });
   c.on("close", () => {
     if (conn !== c) return;
+    stopSocial();
     busy = true;
     $("status").textContent = "Your friend left the game.";
   });
@@ -232,6 +257,12 @@ function host(): void {
       else connect(c, "w");
     });
   });
+}
+
+function playAgain(): void {
+  if (!isOver() || (mode === "friend" && !conn?.open)) return;
+  conn?.send({ again: true });
+  newGame(mode, myColor);
 }
 
 // Clocks and side panels
@@ -273,25 +304,23 @@ function loneMoves(): number {
 }
 
 function isOver(): boolean {
-  return !!ended || game.isGameOver() || loneMoves() >= 30;
+  return !!ended || game.isGameOver() || loneMoves() >= 20;
 }
 
 function showDraw(): void {
-  drawPending = false;
   const current = round;
   show("draw");
   setTimeout(() => {
     if (current !== round || $("draw").hidden) return;
     leave();
     show("home");
-  }, 4000);
+  }, 5000);
 }
 
-// Waits for a video to finish before showing the draw page.
 function announceDraw(reason: string): void {
+  closePopup();
   $("why").textContent = reason;
-  if (overlay.hidden) showDraw();
-  else drawPending = true;
+  showDraw();
 }
 
 function endOnTime(): void {
@@ -300,8 +329,6 @@ function endOnTime(): void {
   selected = null;
   save("draw");
   render();
-  drawPending = false;
-  closeVideo();
   announceDraw("Time is up.");
 }
 
@@ -313,14 +340,15 @@ function forfeit(loser: "w" | "b"): void {
   save(mode === "offline" ? "offline" : loser === myColor ? "lose" : "win");
   render();
   showClocks();
+  announceEnd(loser === "w" ? "b" : "w", false);
 }
 
 function tick(): void {
   const now = Date.now();
   const passed = now - last;
   last = now;
-  // Clocks stop on other screens, after the game, and while a video plays.
-  if ($("game").hidden || isOver() || !overlay.hidden) return;
+  // Clocks stop on other screens, after the game, and while a pop-up is open.
+  if ($("game").hidden || isOver() || isOpen()) return;
   if (mode === "friend" && !conn?.open) return;
   const turn = game.turn();
   spent[turn] += passed;
@@ -356,9 +384,6 @@ function showStats(): void {
   $("stats").innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
 }
 
-video.onended = closeVideo;
-video.onerror = closeVideo;
-$("skip").onclick = closeVideo;
 document.querySelectorAll<HTMLElement>("[data-go]").forEach(button => {
   button.onclick = () => {
     leave();
@@ -454,8 +479,9 @@ let colorIndex = 0;
 let waveOut = false;
 function drawWave(time: number): void {
   requestAnimationFrame(drawWave);
-  const screen = document.querySelector<HTMLElement>("#home:not([hidden]), #online:not([hidden]), #time:not([hidden]), #draw:not([hidden])");
+  const screen = document.querySelector<HTMLElement>("#home:not([hidden]), #online:not([hidden]), #time:not([hidden]), #draw:not([hidden]), #popup.plain:not([hidden])");
   canvas.hidden = !screen;
+  canvas.classList.toggle("front", screen?.id === "popup");
   if (!screen) { screenId = ""; return; }
   if (screen.id !== screenId) { screenId = screen.id; since = time; } // start at the buttons
   const w = innerWidth, h = innerHeight;

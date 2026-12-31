@@ -17,8 +17,6 @@ input { width:min(80vw,420px); padding:10px; font:inherit; }
 .piece.b { background-image:linear-gradient(100deg,#888 15%,#222 45%,#000); filter:drop-shadow(1px 0 0 #ddd) drop-shadow(-1px 0 0 #bbb) drop-shadow(2px 4px 2px #0009); }
 dl { display:grid; grid-template-columns:auto auto; gap:10px 36px; text-align:left; font-size:1.15rem; }
 dd { margin:0; text-align:right; font-weight:700; }
-#overlay { position:fixed; inset:0; background:#000d; display:flex; flex-direction:column; align-items:center; justify-content:center; z-index:5; }
-video { max-width:90vw; max-height:75vh; }
 #table { display:flex; gap:18px; align-items:center; justify-content:center; }
 aside { width:160px; display:flex; flex-direction:column; align-items:center; gap:14px; }
 #board { --s:min(calc((100vw - 400px)/8), 10.8vh, 100px); }
@@ -34,7 +32,7 @@ aside { width:160px; display:flex; flex-direction:column; align-items:center; ga
   #board { --s:min(11.5vw, 8vh); }
 }
 #game .home { position:fixed; top:8px; right:8px; min-width:0; margin:0; padding:5px 12px; font-size:.85rem; }
-.big { font:700 clamp(90px,22vw,220px) Georgia,serif; margin:0; }
+.big { font:700 clamp(48px,10vw,100px) Georgia,serif; margin:0; }
 #status { padding:0 70px; }
 
 .fx { position:fixed; inset:0; overflow:hidden; }
@@ -48,3 +46,32 @@ button:active { transform:translateY(3px) scale(.95); box-shadow:0 1px 0 #777,0 
 .wave { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; background:#000; }
 #online > *, #time > *, #draw > * { position:relative; z-index:1; }
 .dot::before { content:""; position:absolute; inset:-8px; } /* easier to hover */
+
+#popup { position:fixed; inset:0; z-index:10; background:#000; overflow:hidden; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+.cut { position:absolute; height:14px; margin-top:-7px; transform-origin:0 50%; }
+.cut::before, .cut::after { content:""; position:absolute; inset:0; background:linear-gradient(#e10600,#ffd9d9 50%,#e10600); clip-path:polygon(0 50%,45% 15%,100% 50%,55% 85%); }
+.cut::before { filter:blur(9px); transform:scaleY(2.2); }
+.blade { position:absolute; width:90px; margin:-190px 0 0 -45px; opacity:0; pointer-events:none; rotate:12deg; }
+#popup h2 { position:relative; margin:0 16px; font:900 clamp(22px,4vw,44px) Georgia,serif; color:#fff; text-shadow:0 0 20px #e10600,0 5px 0 #7a0000; animation:pop .8s .7s both; }
+#popup .actions { position:absolute; bottom:8%; }
+#draw { position:fixed; inset:0; justify-content:center; }
+#draw h2 { color:#fff; text-shadow:0 0 24px #e10600,0 8px 0 #7a0000; animation:pop .9s both; }
+@keyframes pop { from { opacity:0; transform:scale(0); } to { opacity:1; transform:scale(1); } }
+#social { position:fixed; top:8px; left:8px; z-index:5; display:flex; flex-wrap:wrap; gap:4px; max-width:260px; }
+#social > button { min-width:0; padding:6px 10px; margin:0; font-size:.95rem; }
+#talk { touch-action:none; user-select:none; }
+#talk.on, #micBtn.on, [data-mic].on { background:#2ee66b; }
+.panel { width:240px; display:flex; flex-direction:column; gap:6px; padding:8px; background:#222; border-radius:8px; }
+#log { max-height:180px; overflow-y:auto; text-align:left; overflow-wrap:anywhere; }
+#msg { width:auto; }
+#popup.plain h2 { animation:pop .9s both; } /* same as the Draw page */
+.splat, .drip { position:absolute; fill:#a30408; pointer-events:none; }
+.splat svg, .drip svg { display:block; width:100%; height:100%; overflow:visible; }
+.splat { aspect-ratio:1; animation:splat .35s both; }
+.drip { fill:#8c0306; transform-origin:top; animation:run 1.6s ease-out both; }
+@keyframes splat { from { opacity:0; scale:0; } to { opacity:1; scale:1; } }
+@keyframes run { from { opacity:0; transform:scaleY(0); } 10% { opacity:1; } to { opacity:1; transform:scaleY(1); } }
+.wave.front { z-index:9; }
+#popup.plain { background:transparent; }
+#promo { position:fixed; inset:0; z-index:8; display:flex; flex-wrap:wrap; align-content:center; justify-content:center; gap:12px; background:#000c; }
+#promo button { min-width:0; width:96px; height:96px; padding:0; background:#777; --s:88px; }
